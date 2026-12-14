@@ -8,12 +8,13 @@
 | --- | --- | --- | --- |
 | 搜索 | `searchUrl` | `searchList` | `searchName` + `searchResult` |
 | 发现 | `discoverUrl` | `discoverList` | `discoverName` + `discoverResult` |
+| 短剧推荐 | `recommendUrl` | `recommendFeed.list` 或 `discoverList` | 作品、剧集与播放源 |
 | 目录 | `chapterUrl` | `chapterList` | `chapterName` + `chapterResult` |
 | 正文 | `contentUrl` | 无单独列表字段 | `contentItems` |
 
 前一阶段的结果会成为后一阶段的输入：
 
-- 搜索/发现的 `*Result` 是作品详情地址。
+- 搜索/发现的 `*Result` 通常是作品详情地址。设置 `itemOpenMode: "directContent"` 时，也可以是章节地址或媒体直链。
 - 目录阶段可在 `chapterUrl` 中使用该地址；`chapterUrl` 留空则直接请求它。
 - `chapterResult` 是每个章节节点解析出的章节结果，可以是地址、ID 或供 `contentUrl` 使用的结构化字符串。
 - `chapterPayload` 可从当前章节节点提取已经随目录响应返回的正文原始数据。
@@ -76,10 +77,13 @@ $.data.name
 ## 学习路线
 
 - 刚开始写规则：[字段字典](01-fields.md) → [选择器](03-selectors-and-values.md) → [完整示例](07-examples.md)。
+- 对接歌曲、播客或有声书：[音频播放资源](01-fields.md#音频播放资源)。
+- 对接短视频、预览或完整剧集：[短剧推荐规则](11-short-drama-recommendations.md)。
 - 需要 POST、请求头或 GBK：[地址与请求](02-address-and-request.md)。
 - 需要计算、解密或 API 组装：[JavaScript 规则](04-javascript.md)。
 - 搜索/目录/正文有下一页：[分页与会话](05-pagination-and-session.md)。
 - 漫画图片需要 Referer 或 AES 解密：[图片与变换](06-images-and-transforms.md)。
+- 同一页漫画有多个图床或不同画质：[漫画图片线路与画质](06-images-and-transforms.md#漫画图片线路与画质)。
 - 已经出错：[常见错误与排查](08-troubleshooting.md)。
 
 ## 推荐写法与兼容写法

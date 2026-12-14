@@ -50,6 +50,7 @@ ADDRESS_FIELDS = {
     "searchUrl",
     "searchNextUrl",
     "discoverUrl",
+    "recommendUrl",
     "discoverNextUrl",
     "chapterUrl",
     "chapterNextUrl",
@@ -370,10 +371,74 @@ def _validate_backup_hosts(rule, issues):
     if len(unique) > 8:
         issues.append(_error("backupHosts", "最多配置 8 个备用域名。"))
 
+def _validate_recommend_feed(rule: dict, issues: List[Issue]) -> dict:
+    request = rule.get("recommendUrl")
+    if isinstance(request, str) and request.lstrip().startswith(("{", "[")):
+        try:
+            request = json.loads(request)
+        except json.JSONDecodeError:
+            issues.append(_error("recommendUrl", "请求对象必须是有效 JSON。"))
+    if request is not None and not isinstance(request, str):
+        if not isinstance(request, dict) or not isinstance(request.get("url"), str) or not request["url"].strip():
+            issues.append(_error("recommendUrl", "请使用 URL、@js: 或包含 url 的请求对象。"))
+
+    raw = rule.get("recommendFeed")
+    if raw is None or raw == "":
+        return {}
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            issues.append(_error("recommendFeed", "解析配置必须是有效 JSON 对象。"))
+            return {}
+    if not isinstance(raw, dict):
+        issues.append(_error("recommendFeed", "解析配置必须是对象。"))
+        return {}
+    if not raw:
+        return {}
+    _require(rule, ["recommendUrl"], issues)
+
+    feed = {}
+    for key, value in raw.items():
+        field = "recommendFeed." + key
+        if key == "episodes":
+            if not isinstance(value, dict):
+                issues.append(_error(field, "episodes 必须是对象。"))
+                continue
+            episodes = {}
+            for selector, expression in value.items():
+                if isinstance(expression, str):
+                    episodes[selector] = expression
+                else:
+                    issues.append(_error(field + "." + selector, "取值规则必须是字符串。"))
+            for required in ("list", "title"):
+                if not _present(episodes, required):
+                    issues.append(_error(field + "." + required, "缺少必填选择器。"))
+            if not (_present(episodes, "url") or _present(episodes, "media")):
+                issues.append(_error(field + ".url|media", "至少映射单集 url 或 media。"))
+            feed[key] = episodes
+        elif isinstance(value, str):
+            feed[key] = value
+        else:
+            issues.append(_error(field, "字段值必须是字符串。"))
+
+    for required in ("list", "title"):
+        if not _present(feed, required):
+            issues.append(_error("recommendFeed." + required, "缺少必填选择器。"))
+    if not (_present(feed, "id") or _present(feed, "url")):
+        issues.append(_error("recommendFeed.id|url", "至少映射稳定作品 ID 或作品地址。"))
+    if not (_present(feed, "media") or _present(feed, "url") or "episodes" in feed):
+        issues.append(_error("recommendFeed", "至少提供 media、episodes 或作品 url。"))
+    if _present(feed, "mediaRole") and feed["mediaRole"] != "full":
+        issues.append(_warning("recommendFeed.mediaRole", "当前只有 full 有特殊含义，自动判断时可留空。"))
+    return feed
+
+
 def validate_rule(rule: dict) -> List[Issue]:
     issues: List[Issue] = []
     _validate_auth(rule, issues)
     _validate_backup_hosts(rule, issues)
+    feed = _validate_recommend_feed(rule, issues)
 
     _require(rule, ["id", "name", "host", "contentType"], issues)
 
@@ -385,6 +450,21 @@ def validate_rule(rule: dict) -> List[Issue]:
                 "内容类型无效；使用 0-5 或字段字典支持的 manga/novel/video/audio/rss/mixed 别名。",
             )
         )
+
+    open_mode = rule.get("itemOpenMode")
+    if _present(rule, "itemOpenMode") and (
+        not isinstance(open_mode, str)
+        or open_mode.strip().lower() not in {"detail", "directcontent"}
+    ):
+        issues.append(_error("itemOpenMode", "只支持 detail 或 directContent。"))
+    direct_content = (
+        isinstance(open_mode, str) and open_mode.strip().lower() == "directcontent"
+    )
+    audio_direct_address = (
+        content_type in (3, "audio", "音频")
+        and not _present(rule, "contentUrl")
+        and (direct_content or _present(rule, "chapterResult"))
+    )
 
     chapter_source_order = rule.get("chapterSourceOrder")
     if _present(rule, "chapterSourceOrder") and chapter_source_order not in {
@@ -404,19 +484,24 @@ def validate_rule(rule: dict) -> List[Issue]:
         if parsed_host.scheme not in {"http", "https"} or not parsed_host.netloc:
             issues.append(_error("host", "host 必须是包含协议和域名的绝对 HTTP(S) 地址。"))
 
-    if rule.get("enableSearch", True) is not False:
-        _require(
-            rule,
-            ["searchUrl", "searchList", "searchName", "searchResult"],
-            issues,
-        )
+    search_enabled = rule.get("enableSearch", True) is not False
+    discover_enabled = rule.get("enableDiscover", True) is not False
+    recommendation = _present(rule, "recommendUrl")
+    categories = _present(rule, "discoverUrl")
+    if search_enabled:
+        _require(rule, ["searchUrl", "searchList", "searchName", "searchResult"], issues)
 
-    if rule.get("enableDiscover", True) is not False:
-        _require(
-            rule,
-            ["discoverUrl", "discoverList", "discoverName", "discoverResult"],
-            issues,
-        )
+    if recommendation:
+        if not discover_enabled:
+            issues.append(_error("enableDiscover", "短剧推荐需要启用发现。"))
+        if content_type not in (2, "video", "视频"):
+            issues.append(_error("contentType", "短剧推荐需要视频规则。"))
+
+    if discover_enabled:
+        if categories or not recommendation:
+            _require(rule, ["discoverUrl"], issues)
+        if categories or not feed:
+            _require(rule, ["discoverList", "discoverName", "discoverResult"], issues)
 
     multi_roads_enabled = rule.get("enableMultiRoads") is True
     if multi_roads_enabled:
@@ -431,14 +516,28 @@ def validate_rule(rule: dict) -> List[Issue]:
                     )
                 )
 
-    _require(rule, ["chapterList", "chapterName", "contentItems"], issues)
-    if not (_present(rule, "chapterResult") or _present(rule, "chapterPayload")):
-        issues.append(
-            _error(
-                "chapterResult|chapterPayload",
-                "目录阶段至少需要 chapterResult 或 chapterPayload。",
+    episodes = feed.get("episodes", {})
+    needs_fallback_directory = (
+        _present(feed, "url") and not _present(feed, "media") and not episodes
+    )
+    uses_directory = (
+        not recommendation
+        or search_enabled
+        or categories
+        or not feed
+        or needs_fallback_directory
+    )
+    if uses_directory and (not direct_content or needs_fallback_directory):
+        _require(rule, ["chapterList", "chapterName"], issues)
+        if not (_present(rule, "chapterResult") or _present(rule, "chapterPayload")):
+            issues.append(
+                _error("chapterResult|chapterPayload", "目录阶段至少需要 chapterResult 或 chapterPayload。")
             )
-        )
+    if (
+        uses_directory and not audio_direct_address
+        or (_present(episodes, "url") and not _present(episodes, "media"))
+    ):
+        _require(rule, ["contentItems"], issues)
 
     ad_url = rule.get("adUrl")
     if isinstance(ad_url, str) and ad_url.strip():
@@ -480,13 +579,16 @@ def validate_rule(rule: dict) -> List[Issue]:
                         "由内层 @js: 在实际页码请求时调用 apiRequest()。",
                     )
                 )
-        if not is_js and stripped[:1] in {"{", "["}:
-            issues.append(
-                _error(
-                    field,
-                    "结构化或动态请求必须以 @js: 开头并返回请求对象，不能把 JSON 对象序列化成普通地址字符串。",
-                )
-            )
+        if field != "recommendUrl" and not is_js and stripped[:1] in {"{", "["}:
+            try:
+                request = json.loads(stripped)
+            except json.JSONDecodeError:
+                request = None
+            if not isinstance(request, dict) or not (
+                request.get("skip") is True
+                or isinstance(request.get("url"), str) and request["url"].strip()
+            ):
+                issues.append(_error(field, "静态请求需为包含 url 或 skip: true 的 JSON 对象。"))
         if is_js and ("$keyword" in value or "$page" in value):
             issues.append(
                 _warning(

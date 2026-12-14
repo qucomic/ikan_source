@@ -1,6 +1,6 @@
 ---
 name: writing-ikan-rules
-description: Use when creating, updating, reviewing, or debugging ordinary JSON source rules for the Ikan app, including novel, manga, video, search, discover, chapter, content, request, selector, JavaScript, image-transform, or author-ad fields. Do not use for ikan:// subscription encoding.
+description: Use when creating, updating, reviewing, or debugging ordinary JSON source rules for the Ikan app, including novel, manga, video, audio, short-drama recommendations, search, discover, chapter, content, request, selector, JavaScript, image-transform, or author-ad fields. Do not use for ikan:// subscription encoding.
 ---
 
 # Writing Ikan Rules
@@ -13,13 +13,16 @@ Create one ordinary JSON rule object for the current Ikan engine. Never encode i
 2. Read only the repository references relevant to the task:
    - Start with [`rules/README.md`](../../../rules/README.md) and [`rules/01-fields.md`](../../../rules/01-fields.md).
    - For requests, selectors, or JavaScript, read [`02-address-and-request.md`](../../../rules/02-address-and-request.md), [`03-selectors-and-values.md`](../../../rules/03-selectors-and-values.md), or [`04-javascript.md`](../../../rules/04-javascript.md).
+   - For `recommendUrl` or `recommendFeed`, read [short-drama recommendations](../../../rules/11-short-drama-recommendations.md).
+   - For manga images with multiple CDNs or quality levels, read [manga image lines and quality](../../../rules/06-images-and-transforms.md#漫画图片线路与画质).
+   - For audio playback, read [audio resources](../../../rules/01-fields.md#音频播放资源).
    - For video `contentItems`, read [video resources and quality](../../../rules/01-fields.md#视频资源与清晰度).
    - For same-site mirrors or host failover, read [`10-backup-hosts.md`](../../../rules/10-backup-hosts.md).
    - For login, Cookie/Token, registration, or protected operations, read [`09-authentication.md`](../../../rules/09-authentication.md).
    - Read pagination, images, examples, or troubleshooting references only when those features apply. For combined discover filters, read [`05-pagination-and-session.md`](../../../rules/05-pagination-and-session.md) before drafting `discoverUrl`.
 3. For client-rendered or hash-route pages, inspect page scripts and network requests before choosing a fetch mode. Use an accessible underlying HTTP/JSON API when available, including reproducing required signing or encryption with `@js:`/`loadJs`. Use `webview` only when browser state, login, verification, or an unusable API makes direct HTTP impractical; then verify the captured HTML contains the target nodes after asynchronous rendering.
 4. Map the flow: search/discover result → directory request → chapter result/payload → content. In the directory response, check whether chapters are partitioned into independent source, route, quality, or play-line containers before deciding `enableMultiRoads`.
-5. Draft the smallest rule that supports the requested stages. Set unused search or discover stages explicitly to `false`.
+5. Draft the smallest rule that supports the requested stages. Set unused search or discover stages explicitly to `false`. Keep discover enabled for short-drama recommendation feeds, even when they have no ordinary categories.
 6. Save or present a JSON object, then run:
 
    ```bash
@@ -27,6 +30,22 @@ Create one ordinary JSON rule object for the current Ikan engine. Never encode i
    ```
 
 7. Fix every error. Explain remaining warnings. Deliver the rule with assumptions and a stage test checklist.
+
+## Audio rules
+
+- Export `contentType: "audio"`. For songs and single episodes, use `itemOpenMode: "directContent"` and omit unused chapter fields. For audiobooks or multi-episode podcasts, use `detail` with the normal chapter fields and optional roads.
+- If a list result or `chapterResult` is already an HTTP(S) audio URL, leave both `contentUrl` and `contentItems` empty. If an API or page returns media metadata, use `contentItems` to extract a URL or an ordered array of resource objects.
+- Put the default resource first. Use `line` for audio quality names, optional per-resource `headers`, `cover` for artwork and `lyrics` for LRC or plain text. Keep pixels in video `qualityHeight`.
+- Test direct playback and only claim source availability after checking the live endpoint. Never publish session credentials.
+
+## Short-drama recommendation feeds
+
+- Keep `contentType: "video"` and `enableDiscover: true`. A recommendation-only source can omit `discoverUrl` and disable search.
+- Use `recommendUrl` for the initial URL, request object, or JS address rule. Without `recommendFeed`, reuse `discover*` and `discoverNextUrl`. Keep ordinary category rules when the source provides categories.
+- Map `recommendFeed.list` against the response and work selectors against each item. The canonical title key is `title`; match the source's real key on the selector side. Provide stable `id` or a work `url`. Use outer `media` for a standalone clip or preview; its array contains alternative resources for that one clip.
+- Map a complete inline directory with `episodes.list` and per-episode `title`, optional `id`, and `media` or `url`. If the feed only returns a preview or partial directory, use the work detail `url` with `chapter*`. Use per-episode `url` with `content*` when the player still needs media resolution.
+- With a preview and one resolved full entry, the app shows «观看完整版»; with two or more, it shows «观看全剧». Set `mediaRole: "full"` when outer `media` is already the complete standalone video and the work URL is informational.
+- Derive `nextRequest` from the actual next-batch request. Address JS reads the current response in `result` and returns a URL, request object, or `null`. Verify empty batches with a fresh cursor, repeated requests, and single-video versus full-series entries. Copy the request method, query parameters, and body only from the observed API contract.
 
 ## Batch conversion from Legado
 
@@ -108,6 +127,8 @@ Rules with auth default to the primary host, with no automatic failover. Only se
 | XPath | Use only the documented Ikan XPath subset in `rules/03-selectors-and-values.md`; do not infer support for arbitrary W3C XPath axes, functions, or predicates. |
 | Pagination selector results | `searchNextUrl`, `discoverNextUrl`, `chapterNextUrl`, and `contentNextUrl` use the first non-empty parsed URL. Make the selector target the real next-page link rather than both previous and next links. |
 | Regex replacement in JSON | Use `rule##pattern##replacement##true`. JSON-escape regex backslashes, for example `\\.` in the JSON source for a literal dot, and write `@` directly—never `\@`. |
+
+For manga rules, return one `contentItems` entry per page. Keep the default image in the top-level `url`, use `line` to name resources, and put alternate requests for that page in `lines`. Test sample pages on each CDN and confirm inherited headers and transforms work. Set the optional rule-level `mangaQualityLines.smooth` or `mangaQualityLines.clear` only when the referenced line IDs provide the corresponding image quality. For byte-identical mirrors, configure `lines` alone. Use `enableMultiRoads` for independent chapter directories.
 
 For video rules, use `enableMultiRoads` for independent chapter lists and `contentItems` for alternate resolutions of the current episode. `contentItems` is a selector or JavaScript expression in the rule JSON. Return the array as the result of that expression. Keep `qualityHeight` inside each returned resource object. Verify that all variants play the same episode and that the first address works as the default.
 

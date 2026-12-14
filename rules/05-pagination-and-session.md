@@ -239,6 +239,10 @@
 应用会在第一行显示一级频道，只显示当前频道的筛选行，并分别保留每个
 频道上次选中的组合。顶层 `rules` 的原有单组写法继续兼容。
 
+## 短剧推荐续批
+
+只配置 `recommendUrl` 时，续批沿用 `discoverNextUrl`，后者留空时可使用入口的分页模板。配置 `recommendFeed` 时，由独立的 `nextRequest` 生成下一批请求，留空时只请求首批。详见 [短剧推荐续批](11-short-drama-recommendations.md#续批与验证)。
+
 ## 章节目录分页
 
 ```json

@@ -1,6 +1,6 @@
 # 地址与请求规则
 
-地址规则用在 `searchUrl`、`searchNextUrl`、`discoverNextUrl`、`chapterUrl`、`contentUrl` 和部分分页场景。它的任务不只是返回一个 URL，还可以描述 method、headers、body 和编码。
+地址规则用在 `searchUrl`、`searchNextUrl`、`recommendUrl`、`discoverNextUrl`、`chapterUrl`、`contentUrl` 和部分分页场景。它的任务不只是返回一个 URL，还可以描述 method、headers、body 和编码。
 
 ## 普通 URL 模板
 

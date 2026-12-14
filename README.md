@@ -1,6 +1,6 @@
 # 爱看
 
-爱看是一款规则驱动的内容聚合与阅读器应用，支持小说、漫画、视频等多种内容类型。通过灵活的规则配置，可以完成内容发现、搜索、详情解析、章节获取及正文阅读，无需针对不同内容源单独开发客户端。
+爱看是一款规则驱动的内容聚合与阅读器应用，支持小说、漫画、视频和音频等内容类型。通过灵活的规则配置，可以完成内容发现、搜索、详情解析、章节获取及正文阅读，无需针对不同内容源单独开发客户端。
 
 [下载最新版本](https://github.com/qucomic/ikan_source/releases/latest) · [使用演示](#使用演示) · [规则手册](rules/README.md) · [规则示例](#规则示例) · [Agent Skill](#使用-ai-智能体辅助编写规则)
 
@@ -46,10 +46,10 @@ https://github.com/user-attachments/assets/117ab3ae-7a68-4127-ab8f-c14c652375f4
 
 ## 项目特色
 
-- 支持小说、漫画、视频等多种内容类型
+- 支持小说、漫画、视频和音频等内容类型
 - 支持发现、搜索、目录和正文解析
 - 支持自定义请求、分页、选择器及 JavaScript 处理逻辑
-- 支持文字、图片、视频等内容形式
+- 支持文字、图片、视频和音频等内容形式
 - 规则与客户端分离，可独立发布和更新
 - 规则作者可以自主创建、维护并运营自己的项目
 - 支持规则作者自定义广告、推广内容等运营配置
@@ -107,6 +107,7 @@ https://github.com/user-attachments/assets/117ab3ae-7a68-4127-ab8f-c14c652375f4
 - [小说规则示例](https://raw.githubusercontent.com/qucomic/ikan_source/refs/heads/main/rule_example/novel.json)
 - [漫画规则示例](https://raw.githubusercontent.com/qucomic/ikan_source/refs/heads/main/rule_example/manga.json)
 - [视频规则示例](https://raw.githubusercontent.com/qucomic/ikan_source/refs/heads/main/rule_example/video.json)
+- [移动端音频规则示例](rule_example/audio.json) · [音频资源与音质](rules/01-fields.md#音频播放资源)
 - [广告配置示例](https://raw.githubusercontent.com/qucomic/ikan_source/refs/heads/main/rule_example/rule_ads.json)
 
 ## 规则开发
@@ -123,6 +124,7 @@ https://github.com/user-attachments/assets/117ab3ae-7a68-4127-ab8f-c14c652375f4
 8. [完整规则示例](rules/07-examples.md)
 9. [常见错误与排查](rules/08-troubleshooting.md)
 10. [统一认证与登录范围](rules/09-authentication.md)
+11. [短剧推荐规则](rules/11-short-drama-recommendations.md)
 
 ## 使用 AI 智能体辅助编写规则
 

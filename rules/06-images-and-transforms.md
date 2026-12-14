@@ -21,6 +21,24 @@
 
 链式规则（例如 `img@src@js:...`）会对每个选择器结果单独执行 JavaScript，因此其中的 `result` 是单个 URL。封面字段最终取第一个有效对象，漫画正文保留全部对象。
 
+## 左右组合封面
+
+新增客户端支持后，`discoverCover`、`searchCover`、`chapterCover` 可以返回一个
+`{"compose": [左图, 右图]}` 对象。数组固定为两个位置，每个位置接受图片 URL、
+含独立 `headers` / `transform` 的图片对象，或缺图时的 `null`。相对 URL 分别
+以当前响应地址解析。普通数组仍沿用原来的封面取值语义，漫画正文图片列表不变。
+
+```json
+{
+  "discoverCover": "@js:(async () => { const [left, right] = await Promise.all([css(result, '.left-team img@data-src'), css(result, '.right-team img@data-src')]); return {compose: [left[0] || null, right[0] || null]}; })()"
+}
+```
+
+客户端本地合成透明 PNG，左右等分、等比完整显示并留间距。单侧加载失败时居中
+显示另一张，两张都失败时使用原有占位图。收藏和历史保存两张图的完整资源描述，
+图片分别复用已有缓存；支持离线封面的下载流程保存合成 PNG。该协议需要包含
+组合封面实现的新客户端，旧版本不支持。
+
 ## 处理流程
 
 1. 图片字段从当前作品节点、章节节点或正文响应提取图片 URL。
@@ -158,8 +176,8 @@ URL。`outputMime` 可省略，此时应用会优先读取 data URL 中的 MIME�
   transform: {
     type: "aes",
     mode: "cbc",
-    key: "my2ecret782ecret",
-    iv: "my2ecret782ecret",
+    key: "mysecret789",
+    iv: "mysecret789",
     keyEncoding: "utf8",
     ivEncoding: "utf8",
     padding: "pkcs7",
@@ -199,8 +217,8 @@ URL。`outputMime` 可省略，此时应用会优先读取 data URL 中的 MIME�
     transform: {
       type: "aes",
       mode: "cbc",
-      key: "my2ecret782ecret",
-      iv: "my2ecret782ecret",
+      key: "mysecret789",
+      iv: "mysecret789",
       padding: "pkcs7",
       outputMime: "image/webp"
     }
@@ -319,3 +337,41 @@ const bytes = new Uint8Array(await httpByte(result));
 3. 根据 key/iv 真实表示选择 `utf8`、`hex` 或 `base64`。
 4. 检查图片请求是否需要 Referer/User-Agent/Cookie。
 5. 最后再检查 `outputMime`。MIME 错误通常不会改变解密字节，但会影响解码和缓存。
+
+## 漫画图片线路与画质
+
+漫画 `contentItems` 的每一项仍对应一页。同一页可在顶层记录默认图片的
+`line`，并在 `lines` 中提供其他线路。没有声明 `line` 的默认图片使用
+`default`。普通图片 URL 和单资源对象继续有效。
+
+```json
+{
+  "url": "https://cdn1.example.org/photos/123/01.jpg",
+  "line": "cdn1",
+  "headers": {"Referer": "https://example.org/"},
+  "lines": [
+    {"line": "cdn2", "url": "https://cdn2.example.org/photos/123/01.jpg"},
+    {"line": "cdn3", "url": "https://cdn3.example.org/photos/123/01.jpg"},
+    {"line": "cdn4", "url": "https://cdn4.example.org/photos/123/01.jpg"}
+  ]
+}
+```
+
+备用资源各自解析 URL。省略 `headers` 或 `transform` 会沿用默认图的对应配置。
+`"headers": {}` 清除继承的请求头，`"transform": null` 清除继承的图片变换。
+同一页使用唯一的线路 ID。移动端在阅读页右上角「更多」提供「图片线路」。
+
+如果线路确实对应不同画质，可在规则顶层配置 `mangaQualityLines`：
+
+```json
+{
+  "mangaQualityLines": {
+    "smooth": ["low-primary", "low-backup"],
+    "clear": ["high-primary", "high-backup"]
+  }
+}
+```
+
+数组使用资源的 `line` 值，顺序表示每页的请求优先级。选中档位的资源缺失或
+全部失败时，该页回退到默认图片。提供相同图片的镜像只需配置 `lines`。
+离线下载使用每页的默认资源。

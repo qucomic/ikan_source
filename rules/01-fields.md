@@ -22,6 +22,7 @@
 | `postScript` | String | 备注/兼容元数据；当前不作为主解析流程的后置脚本执行。 |
 | `subscriptionId` | String | 规则所属订阅的内部关联值。 |
 | `editProtection` | Object | 规则编辑保护信息，应由应用生成，不建议手写。 |
+| `itemOpenMode` | String | `detail`（默认）进入详情；`directContent` 由搜索或发现结果直接打开阅读器或播放器，跳过目录。 |
 
 ### `contentType`
 
@@ -57,7 +58,7 @@
 | `searchNextUrl` | 搜索下一页。可以是页面中的链接选择器，也可以是地址模板。 |
 | `searchList` | 从搜索响应中取作品节点列表。 |
 | `searchName` | 作品名称，必要。 |
-| `searchResult` | 作品详情页地址，必要。 |
+| `searchResult` | 作品详情页地址，直达模式下也可以是章节地址或媒体直链，必要。 |
 | `searchTags` | 标签列表。 |
 | `searchCover` | 搜索封面。可返回普通 URL、`URL + headers` 对象、原生 AES 或命名 JS 图片资源。 |
 | `searchAuthor` | 作者。 |
@@ -73,10 +74,12 @@
 | --- | --- |
 | `enableDiscover` | 是否启用发现，默认 `true`。 |
 | `discoverUrl` | 发现分类与地址规则，支持 legacy `::`、`@js:`、`@@DiscoverRule:` 单组组合筛选，以及 `@@DiscoverRule:` + `groups` 分组组合筛选。 |
+| `recommendUrl` | 可选短剧推荐首批请求，接受 URL、请求对象或 JS。优先于默认分类入口。 |
+| `recommendFeed` | 可选独立推荐解析，映射作品、预览、全集和游标。只配置入口时沿用 `discover*`。详见 [短剧推荐规则](11-short-drama-recommendations.md)。 |
 | `discoverNextUrl` | 发现下一页链接选择器或地址模板。 |
 | `discoverList` | 作品节点列表。 |
 | `discoverName` | 作品名称，必要。 |
-| `discoverResult` | 作品详情页地址，必要。 |
+| `discoverResult` | 作品详情页地址，直达模式下也可以是章节地址或媒体直链，必要。 |
 | `discoverTags` | 标签列表。 |
 | `discoverCover` | 发现封面。与 `searchCover` 使用同一图片资源协议。 |
 | `discoverAuthor` | 作者。 |
@@ -127,13 +130,24 @@
 | --- | --- |
 | `contentUrl` | 正文请求地址。仅在 `chapterPayload` 没有有效结果时执行；留空则直接使用 `chapterResult`。返回 `null` 或 `{skip:true}` 可跳过请求。 |
 | `contentNextUrl` | 正文内部下一页地址，用于同一章被分成多个网页的情况。 |
-| `contentItems` | 小说返回文字列表，漫画返回图片 URL/图片对象，视频返回播放地址、视频资源对象或资源数组，见[视频资源与清晰度](#视频资源与清晰度)。 |
+| `contentItems` | 小说返回文字列表，漫画按页返回图片 URL/图片对象，见[漫画图片线路与画质](06-images-and-transforms.md#漫画图片线路与画质)，视频返回播放地址、视频资源对象或资源数组，见[视频资源与清晰度](#视频资源与清晰度)；音频见[音频播放资源](#音频播放资源)。 |
+| `mangaQualityLines` | 可选漫画画质映射。用 `smooth`、`clear` 分别引用有序的图片 `line` ID，首项优先。 |
 
 正文输入按以下顺序决定：
 
 1. `chapterPayload` 有有效结果：跳过正文请求，以该结果作为 `contentItems` 的 `result`；
 2. 否则 `contentUrl` 非空：执行正文请求；
 3. 否则请求 `chapterResult`，保持旧规则兼容。
+
+## 音频播放资源
+
+移动端使用 `contentType: "audio"` 播放歌曲、播客和有声书。单条音频可设置 `itemOpenMode: "directContent"`。当 `contentUrl` 和 `contentItems` 都留空时，列表结果地址或 `chapterResult` 直接作为媒体地址。多集内容使用默认的 `detail` 模式，并用现有章节字段生成列表。
+
+需要从页面或接口解析音频时，令 `contentItems` 返回 URL 字符串或 `{url, headers}` 对象，例如 `{"url":"/media/episode.m4a","headers":{"Referer":"https://example.com/"}}`。相对地址以解析该资源的请求地址为基准，每集默认播放第一条有效的 HTTP(S) 地址。返回多个地址时，可在资源对象上填写 `line`，例如 `[{"url":"/track.mp3","line":"标准音质"},{"url":"/track.m4a","line":"极高音质"}]`，移动端会提供音质切换。资源对象还可返回 `cover`（封面 URL）和 `lyrics`（LRC 或纯文本）。这些属性随音频资源返回。
+
+- `line` 是音质名称，按站点实际返回的音频填写。视频的 `qualityHeight` 用于像素分辨率，不参与音频音质选择。
+- `headers` 是媒体请求头。`cover` 可用相对地址，`lyrics` 填歌词正文。
+- 播放缓存和离线下载由移动端管理，规则无需声明相应字段。桌面端当前只提供音频入口提示。
 
 ## 已废弃字段
 
@@ -181,7 +195,7 @@
 
 ### 图片资源
 
-`searchCover`、`discoverCover`、`chapterCover` 和漫画 `contentItems` 的图片对象格式完全一致，均支持：
+`searchCover`、`discoverCover`、`chapterCover` 和漫画 `contentItems` 共享基础图片对象格式，均支持：
 
 - 普通 URL；
 - `{url, headers}` 独立请求头；
